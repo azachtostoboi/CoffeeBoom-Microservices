@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ApiGateway/ApiGateway.csproj" />
+  <Project Path="CatalogService/CatalogService.csproj" />
+  <Project Path="CoffeeBoom.Tests/CoffeeBoom.Tests.csproj" />
+  <Project Path="IdentityService/IdentityService.csproj" />
+  <Project Path="OrderingService/OrderingService.csproj" />
+</Solution>

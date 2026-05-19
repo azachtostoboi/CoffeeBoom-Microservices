@@ -1,0 +1,101 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: coffeeboom
+      POSTGRES_PASSWORD: coffeeboom123
+      POSTGRES_DB: coffeeboom
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U coffeeboom -d coffeeboom']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - '5672:5672'
+      - '15672:15672'
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:latest
+    ports:
+      - '6379:6379'
+
+  catalogservice:
+    build:
+      context: .
+      dockerfile: CatalogService/Dockerfile
+    ports:
+      - '5100:8080'
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom;Username=coffeeboom;Password=coffeeboom123;SSL Mode=Disable;GSS Encryption Mode=Disable
+      - Redis__ConnectionString=redis:6379
+      - RabbitMq__Host=rabbitmq
+      - RabbitMq__User=guest
+      - RabbitMq__Password=guest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
+  orderingservice:
+    build:
+      context: .
+      dockerfile: OrderingService/Dockerfile
+    ports:
+      - '5264:8080'
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom;Username=coffeeboom;Password=coffeeboom123;SSL Mode=Disable;GSS Encryption Mode=Disable
+      - RabbitMq__Host=rabbitmq
+      - RabbitMq__User=guest
+      - RabbitMq__Password=guest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  identityservice:
+    build:
+      context: .
+      dockerfile: IdentityService/Dockerfile
+    ports:
+      - '5003:8080'
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom;Username=coffeeboom;Password=coffeeboom123;SSL Mode=Disable;GSS Encryption Mode=Disable
+      - Jwt__Key=CoffeeBoomSuperSecretKeyForJwtToken123456789
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  apigateway:
+    build:
+      context: .
+      dockerfile: ApiGateway/Dockerfile
+    ports:
+      - '5220:8080'
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+    depends_on:
+      - catalogservice
+      - orderingservice
+      - identityservice
+
+volumes:
+  postgres_data:
