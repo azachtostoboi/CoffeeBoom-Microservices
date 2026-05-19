@@ -1,3 +1,6 @@
+using ApiGateway;
+using Microsoft.OpenApi;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddReverseProxy()
@@ -15,16 +18,31 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "CoffeeBoom API Gateway",
+        Version = "v1",
+        Description = "Single entry point for Catalog, Ordering and Identity microservices."
+    });
+    options.DocumentFilter<GatewaySwaggerDocumentFilter>();
+});
 
 var app = builder.Build();
 
 app.UseSwagger();
-app.UseSwaggerUI();
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint("/swagger/v1/swagger.json", "CoffeeBoom API Gateway v1");
+    options.RoutePrefix = "swagger";
+    options.DocumentTitle = "CoffeeBoom API";
+});
 app.UseCors("Frontend");
 
 app.MapReverseProxy();
 
-app.MapGet("/", () => "COFFEEBOOM API Gateway is running.");
+app.MapGet("/", () => Results.Redirect("/swagger/index.html"))
+    .ExcludeFromDescription();
 
 app.Run();

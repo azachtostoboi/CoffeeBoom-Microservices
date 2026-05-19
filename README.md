@@ -44,12 +44,37 @@ Gateway URL:
 http://localhost:5220
 ```
 
+Gateway Swagger:
+
+```text
+http://localhost:5220/swagger
+```
+
 Routes:
 
 ```text
 /catalog -> CatalogService
 /orders  -> OrderingService
 /auth    -> IdentityService
+```
+
+The Gateway Swagger page documents the public demo API that goes through YARP:
+
+```text
+GET    /catalog
+POST   /catalog
+GET    /catalog/{id}
+PUT    /catalog/{id}
+DELETE /catalog/{id}
+
+GET    /orders
+POST   /orders
+GET    /orders/{id}
+
+POST   /auth/register
+POST   /auth/login
+GET    /auth/profile
+GET    /auth/admin-only
 ```
 
 ## Frontend
