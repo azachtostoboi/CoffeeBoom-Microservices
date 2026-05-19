@@ -8,15 +8,25 @@ public class OrderService : IOrderService
 {
     private readonly AppDbContext _context;
     private readonly IEventPublisher _eventPublisher;
+    private readonly IProductCatalogClient _productCatalogClient;
 
-    public OrderService(AppDbContext context, IEventPublisher eventPublisher)
+    public OrderService(
+        AppDbContext context,
+        IEventPublisher eventPublisher,
+        IProductCatalogClient productCatalogClient)
     {
         _context = context;
         _eventPublisher = eventPublisher;
+        _productCatalogClient = productCatalogClient;
     }
 
     public async Task<OrderCreationResult> CreateOrderAsync(CreateOrderRequest request)
     {
+        if (string.IsNullOrWhiteSpace(request.CustomerName))
+        {
+            return OrderCreationResult.Failure("CustomerName is required.");
+        }
+
         if (request.Items.Count == 0)
         {
             return OrderCreationResult.Failure("Order must contain at least one item.");
@@ -35,6 +45,32 @@ public class OrderService : IOrderService
         if (request.UsedBonusPoints < 0)
         {
             return OrderCreationResult.Failure("UsedBonusPoints cannot be negative.");
+        }
+
+        foreach (var item in request.Items)
+        {
+            if (item.Quantity <= 0)
+            {
+                return OrderCreationResult.Failure("Item quantity must be greater than zero.");
+            }
+
+            if (item.UnitPrice <= 0)
+            {
+                return OrderCreationResult.Failure("Item unit price must be greater than zero.");
+            }
+
+            var product = await _productCatalogClient.GetProductAsync(item.ProductId);
+
+            if (product == null)
+            {
+                return OrderCreationResult.Failure($"Product {item.ProductId} was not found in catalog.");
+            }
+
+            if (product.Stock < item.Quantity)
+            {
+                return OrderCreationResult.Failure(
+                    $"Product {product.Name} has only {product.Stock} item(s) in stock.");
+            }
         }
 
         var totalBeforeBonus = request.Items.Sum(i => i.UnitPrice * i.Quantity);

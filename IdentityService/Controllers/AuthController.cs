@@ -1,13 +1,7 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 using IdentityService.Application;
-using IdentityService.Domain;
-using IdentityService.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 
 namespace IdentityService.Controllers;
 
@@ -15,70 +9,57 @@ namespace IdentityService.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
-    private readonly AppDbContext _context;
-    private const string JwtKey = "CoffeeBoomSuperSecretKeyForJwtToken123456789";
+    private readonly IAuthService _authService;
 
-    public AuthController(AppDbContext context)
+    public AuthController(IAuthService authService)
     {
-        _context = context;
+        _authService = authService;
     }
 
+    /// <summary>
+    /// Registers a new user with Admin or User role.
+    /// </summary>
+    /// <param name="request">Registration data.</param>
+    /// <returns>Public user data without password hash.</returns>
     [HttpPost("register")]
-    [ProducesResponseType(typeof(AppUser), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
-        var emailExists = await _context.Users.AnyAsync(u => u.Email == request.Email);
+        var result = await _authService.RegisterAsync(request);
 
-        if (emailExists)
+        if (!result.IsSuccess)
         {
-            return BadRequest("User with this email already exists.");
+            return BadRequest(result.ErrorMessage);
         }
 
-        if (request.Role != "Admin" && request.Role != "User")
-        {
-            return BadRequest("Role must be Admin or User.");
-        }
-
-        var user = new AppUser
-        {
-            FullName = request.FullName,
-            Email = request.Email,
-            Password = request.Password,
-            Role = request.Role,
-            BonusPoints = 0
-        };
-
-        _context.Users.Add(user);
-        await _context.SaveChangesAsync();
-
-        return Created("", user);
+        return Created("", result.Value);
     }
 
+    /// <summary>
+    /// Authenticates user credentials and returns a JWT token.
+    /// </summary>
+    /// <param name="request">Login credentials.</param>
+    /// <returns>JWT token and public account metadata.</returns>
     [HttpPost("login")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        var user = await _context.Users.FirstOrDefaultAsync(u =>
-            u.Email == request.Email && u.Password == request.Password);
+        var response = await _authService.LoginAsync(request);
 
-        if (user == null)
+        if (response == null)
         {
             return Unauthorized("Invalid email or password.");
         }
 
-        var token = GenerateJwtToken(user);
-
-        return Ok(new AuthResponse
-        {
-            Token = token,
-            Email = user.Email,
-            Role = user.Role,
-            BonusPoints = user.BonusPoints
-        });
+        return Ok(response);
     }
 
+    /// <summary>
+    /// Returns claims from a valid JWT token.
+    /// </summary>
+    /// <returns>Authenticated user profile claims.</returns>
     [Authorize]
     [HttpGet("profile")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -96,6 +77,10 @@ public class AuthController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// Checks role-based authorization for Admin users.
+    /// </summary>
+    /// <returns>Confirmation message for Admin users.</returns>
     [Authorize(Roles = "Admin")]
     [HttpGet("admin-only")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -104,25 +89,5 @@ public class AuthController : ControllerBase
     public IActionResult AdminOnly()
     {
         return Ok("Only Admin can access this endpoint.");
-    }
-
-    private string GenerateJwtToken(AppUser user)
-    {
-        var claims = new List<Claim>
-        {
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(ClaimTypes.Email, user.Email),
-            new Claim(ClaimTypes.Role, user.Role)
-        };
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtKey));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var token = new JwtSecurityToken(
-            claims: claims,
-            expires: DateTime.UtcNow.AddHours(3),
-            signingCredentials: credentials);
-
-        return new JwtSecurityTokenHandler().WriteToken(token);
     }
 }

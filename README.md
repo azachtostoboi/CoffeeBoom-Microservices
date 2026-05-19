@@ -26,6 +26,7 @@ The project has these main services:
 - CatalogService
 - OrderingService
 - IdentityService
+- Frontend
 
 Also, Docker Compose starts:
 
@@ -50,6 +51,24 @@ Routes:
 /orders  -> OrderingService
 /auth    -> IdentityService
 ```
+
+## Frontend
+
+The frontend is a pragmatic Next.js console for the exam demo.
+
+Frontend URL:
+
+```text
+http://localhost:3000
+```
+
+It demonstrates:
+
+- Catalog list, filters and product creation
+- Order creation with stock validation
+- JWT register/login flow
+- Protected profile and Admin endpoint checks
+- Microservices interaction overview
 
 ## CatalogService
 
@@ -93,6 +112,7 @@ It supports:
 - calculate total amount
 - use bonus points
 - calculate earned bonus points
+- validate product existence and stock through CatalogService before saving an order
 - publish OrderCreatedEvent to RabbitMQ
 
 Swagger:
@@ -117,6 +137,7 @@ It supports:
 
 - user registration
 - user login
+- PBKDF2 password hashing
 - JWT token generation
 - user profile endpoint
 - admin-only endpoint
@@ -147,6 +168,16 @@ It stores:
 - orders
 - order items
 - users
+
+The compose stack creates separate service databases:
+
+```text
+coffeeboom_catalog
+coffeeboom_ordering
+coffeeboom_identity
+```
+
+Each service applies EF Core migrations on startup.
 
 ## Redis
 
@@ -226,6 +257,7 @@ This command starts:
 - CatalogService
 - OrderingService
 - IdentityService
+- Frontend
 
 ## Ports
 
@@ -239,6 +271,7 @@ This command starts:
 | Redis | 6379 |
 | RabbitMQ | 5672 |
 | RabbitMQ UI | 15672 |
+| Frontend | 3000 |
 
 ## How to Run
 
@@ -256,7 +289,13 @@ docker compose up --build
 http://localhost:5220
 ```
 
-5. Open Swagger pages:
+5. Open Frontend:
+
+```text
+http://localhost:3000
+```
+
+6. Open Swagger pages:
 
 ```text
 http://localhost:5100/swagger
@@ -370,6 +409,8 @@ Login example:
 
 After login, IdentityService returns JWT token.
 
+Passwords are stored as PBKDF2 hashes. The registration response returns public user data only.
+
 ## Short Architecture Explanation
 
 I separated the system into different services because each service has its own responsibility.
@@ -394,7 +435,7 @@ The main process is order creation. When a user creates an order, OrderingServic
 
 I added unit tests using xUnit and Moq.
 
-The tests check the main business logic of OrderingService:
+The tests check the main business logic of OrderingService, CatalogService and IdentityService:
 
 - successful order creation
 - total amount calculation
@@ -402,12 +443,26 @@ The tests check the main business logic of OrderingService:
 - empty order validation
 - invalid order type validation
 - DineIn order validation without table number
+- missing product validation
+- insufficient stock validation
+- Catalog stock update behavior
+- password hashing
+- JWT login service behavior
 
 For tests I used EF Core InMemory database.  
 RabbitMQ publisher is mocked with Moq, because unit tests should not depend on real RabbitMQ.
 
 Run tests:
 
-dotnet test --collect:"XPlat Code Coverage"
+```bash
+dotnet test CoffeeBoom.slnx --collect:"XPlat Code Coverage" --settings coverlet.runsettings
+```
 
-This project demonstrates ASP.NET Core Web API, microservices, API Gateway, PostgreSQL, Redis, RabbitMQ, JWT authentication and Docker deployment.
+Latest checked result:
+
+```text
+Passed: 16 / 16
+Line coverage: 47.03%
+```
+
+This project demonstrates ASP.NET Core Web API, microservices, API Gateway, PostgreSQL, Redis, RabbitMQ, JWT authentication, Next.js frontend and Docker deployment.

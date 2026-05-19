@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using CatalogService.Application;
 using CatalogService.Infrastructure;
-using Microsoft.EntityFrameworkCore;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using StackExchange.Redis;
@@ -96,29 +96,20 @@ public class RabbitMqOrderConsumer : BackgroundService
 
                 using var scope = _scopeFactory.CreateScope();
 
-                var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var stockService = scope.ServiceProvider.GetRequiredService<IStockService>();
                 var redis = scope.ServiceProvider.GetRequiredService<IConnectionMultiplexer>();
                 var cache = redis.GetDatabase();
 
-                foreach (var item in orderCreatedEvent.Items)
+                var result = await stockService.ApplyOrderAsync(orderCreatedEvent, stoppingToken);
+
+                if (!result.IsSuccess)
                 {
-                    var product = await dbContext.Products
-                        .FirstOrDefaultAsync(p => p.Id == item.ProductId, stoppingToken);
-
-                    if (product == null)
-                    {
-                        continue;
-                    }
-
-                    product.Stock -= item.Quantity;
-
-                    if (product.Stock < 0)
-                    {
-                        product.Stock = 0;
-                    }
+                    Console.WriteLine(
+                        $"Catalog stock update skipped for OrderCreatedEvent #{orderCreatedEvent.OrderId}: {result.ErrorMessage}");
+                    await channel.BasicAckAsync(eventArgs.DeliveryTag, false, stoppingToken);
+                    return;
                 }
 
-                await dbContext.SaveChangesAsync(stoppingToken);
                 await cache.KeyDeleteAsync("catalog:products");
 
                 Console.WriteLine($"Catalog stock updated for OrderCreatedEvent #{orderCreatedEvent.OrderId}");

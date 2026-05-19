@@ -1,0 +1,17 @@
+**/bin
+**/obj
+**/TestResults
+
+.git
+.gitignore
+.playwright-cli
+output
+outputs
+
+Frontend/node_modules
+Frontend/.next
+Frontend/out
+
+.env
+*.log
+.DS_Store

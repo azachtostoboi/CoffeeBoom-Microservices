@@ -2,13 +2,14 @@ services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_USER: coffeeboom
-      POSTGRES_PASSWORD: coffeeboom123
-      POSTGRES_DB: coffeeboom
+      POSTGRES_USER: ${POSTGRES_USER:-coffeeboom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-coffeeboom123}
+      POSTGRES_DB: ${POSTGRES_DB:-coffeeboom_admin}
     ports:
       - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U coffeeboom -d coffeeboom']
       interval: 5s
@@ -39,11 +40,11 @@ services:
       - '5100:8080'
     environment:
       - ASPNETCORE_URLS=http://+:8080
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom;Username=coffeeboom;Password=coffeeboom123;SSL Mode=Disable;GSS Encryption Mode=Disable
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom_catalog;Username=${POSTGRES_USER:-coffeeboom};Password=${POSTGRES_PASSWORD:-coffeeboom123};SSL Mode=Disable;GSS Encryption Mode=Disable
       - Redis__ConnectionString=redis:6379
       - RabbitMq__Host=rabbitmq
-      - RabbitMq__User=guest
-      - RabbitMq__Password=guest
+      - RabbitMq__User=${RABBITMQ_USER:-guest}
+      - RabbitMq__Password=${RABBITMQ_PASSWORD:-guest}
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,10 +61,11 @@ services:
       - '5264:8080'
     environment:
       - ASPNETCORE_URLS=http://+:8080
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom;Username=coffeeboom;Password=coffeeboom123;SSL Mode=Disable;GSS Encryption Mode=Disable
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom_ordering;Username=${POSTGRES_USER:-coffeeboom};Password=${POSTGRES_PASSWORD:-coffeeboom123};SSL Mode=Disable;GSS Encryption Mode=Disable
+      - CatalogService__BaseUrl=http://catalogservice:8080
       - RabbitMq__Host=rabbitmq
-      - RabbitMq__User=guest
-      - RabbitMq__Password=guest
+      - RabbitMq__User=${RABBITMQ_USER:-guest}
+      - RabbitMq__Password=${RABBITMQ_PASSWORD:-guest}
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,8 +80,8 @@ services:
       - '5003:8080'
     environment:
       - ASPNETCORE_URLS=http://+:8080
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom;Username=coffeeboom;Password=coffeeboom123;SSL Mode=Disable;GSS Encryption Mode=Disable
-      - Jwt__Key=CoffeeBoomSuperSecretKeyForJwtToken123456789
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=coffeeboom_identity;Username=${POSTGRES_USER:-coffeeboom};Password=${POSTGRES_PASSWORD:-coffeeboom123};SSL Mode=Disable;GSS Encryption Mode=Disable
+      - Jwt__Key=${JWT_KEY:-CoffeeBoomLocalDevelopmentJwtKeyMustBeAtLeast32Chars}
     depends_on:
       postgres:
         condition: service_healthy
@@ -96,6 +98,19 @@ services:
       - catalogservice
       - orderingservice
       - identityservice
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:5220}
+    ports:
+      - '3000:3000'
+    environment:
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL:-http://localhost:5220}
+    depends_on:
+      - apigateway
 
 volumes:
   postgres_data:
